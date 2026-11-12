@@ -18,7 +18,16 @@ model Equipment {
   isActive             Boolean  @default(true)  @map("is_active")
   ventIntervalDays     Int      @default(30)    @map("vent_interval_days")
   cleaningIntervalDays Int      @default(14)    @map("cleaning_interval_days")
+  // 구글챗 알림 전체 스위치. 꺼져 있으면 아래 설정과 무관하게 아무것도 보내지 않는다.
   chatNotify           Boolean  @default(false) @map("chat_notify")
+  // 이 장비의 알림을 보낼 스페이스 웹훅 주소(비밀값). NULL 이면 EQUIP_CHAT_WEBHOOK_URL 을 쓴다.
+  chatWebhookUrl       String?  @db.Text        @map("chat_webhook_url")
+  // 종류별 새 이력 "등록" 시 발송 여부
+  chatNotifyRepair     Boolean  @default(true)  @map("chat_notify_repair")
+  chatNotifyVent       Boolean  @default(false) @map("chat_notify_vent")
+  chatNotifyCleaning   Boolean  @default(false) @map("chat_notify_cleaning")
+  // 수리 진행(경과 기록 추가·수리 상태 변경) 시 발송 여부
+  chatNotifyProgress   Boolean  @default(false) @map("chat_notify_progress")
   createdAt            DateTime @default(now()) @map("created_at")
 
   logs EquipmentLog[]

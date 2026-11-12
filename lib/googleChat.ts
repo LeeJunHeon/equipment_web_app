@@ -18,12 +18,40 @@ function postOnce(webhookUrl: string, text: string): Promise<Response> {
   });
 }
 
+const WEBHOOK_PREFIX = "https://chat.googleapis.com/";
+
+/**
+ * 구글챗 웹훅 주소 형식인지 확인한다. 서버가 임의의 주소로 요청을 보내지 않도록
+ * 저장·테스트 발송 전에 반드시 거친다.
+ * @param v 검사할 값 (앞뒤 공백은 호출부에서 trim 해서 넘긴다)
+ */
+export function isGoogleChatWebhookUrl(v: unknown): v is string {
+  if (typeof v !== "string" || !v.startsWith(WEBHOOK_PREFIX)) return false;
+  try {
+    return new URL(v).origin === "https://chat.googleapis.com";
+  } catch {
+    return false;
+  }
+}
+
+/** 구글챗이 2xx 가 아닌 응답을 줬을 때의 오류. 호출부가 HTTP 상태만 골라 쓸 수 있게 한다. */
+export class GoogleChatHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    body: string,
+  ) {
+    super(`구글챗 전송 실패 (HTTP ${status}): ${body.slice(0, 200)}`);
+    this.name = "GoogleChatHttpError";
+  }
+}
+
 /**
  * 구글챗 스페이스에 텍스트 메시지를 보낸다.
  * HTTP 429 면 1.5초 뒤 1회만 재시도하고, 그래도 실패하면 throw 한다.
  * @param webhookUrl 스페이스 웹훅 URL (비밀값 — 로그·에러에 노출 금지)
  * @param text 구글챗 텍스트 문법(*굵게* 등)의 메시지 본문
- * @throws Error 응답이 2xx 가 아니거나 네트워크·타임아웃 오류일 때
+ * @throws GoogleChatHttpError 응답이 2xx 가 아닐 때
+ * @throws Error 네트워크·타임아웃 오류일 때
  */
 export async function sendGoogleChatText(webhookUrl: string, text: string): Promise<void> {
   let res = await postOnce(webhookUrl, text);
@@ -33,6 +61,6 @@ export async function sendGoogleChatText(webhookUrl: string, text: string): Prom
   }
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`구글챗 전송 실패 (HTTP ${res.status}): ${body.slice(0, 200)}`);
+    throw new GoogleChatHttpError(res.status, body);
   }
 }

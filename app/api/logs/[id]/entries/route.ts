@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { notifyRepairEntry } from "@/lib/equipmentLogNotify";
 
 // GET: 특정 수리 이력의 모든 일일 기록 조회
 export async function GET(
@@ -68,6 +69,9 @@ export async function POST(
         },
       },
     });
+
+    // 구글챗 알림은 응답을 보낸 뒤 실행해 발송 지연·실패가 경과 저장 결과에 영향을 주지 않게 한다.
+    after(() => notifyRepairEntry(entry.id));
 
     return NextResponse.json(
       {

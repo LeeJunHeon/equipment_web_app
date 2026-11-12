@@ -20,6 +20,14 @@ export interface Equipment {
   ventIntervalDays?: number;
   cleaningIntervalDays?: number;
   chatNotify?: boolean;
+  /** 구글챗 웹훅 주소(비밀값). 관리자에게만 내려온다. */
+  chatWebhookUrl?: string | null;
+  /** 장비별 웹훅 주소가 저장돼 있는지. false 면 서버 기본 주소(.env)를 쓴다. */
+  hasChatWebhookUrl?: boolean;
+  chatNotifyRepair?: boolean;
+  chatNotifyVent?: boolean;
+  chatNotifyCleaning?: boolean;
+  chatNotifyProgress?: boolean;
 }
 
 export interface PhotoInfo {

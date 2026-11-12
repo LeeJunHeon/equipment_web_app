@@ -4,6 +4,25 @@ import { useState, useEffect } from "react";
 import { Plus, Pencil, Trash2, Check, X, Wind, Sparkles, MessageSquare } from "lucide-react";
 import type { Equipment } from "@/lib/types";
 
+/** 목록 표시용: 켜진 알림 종류를 "수리·진행" 처럼 짧게 잇는다. */
+function chatKindsLabel(eq: Equipment): string {
+  const kinds = [
+    eq.chatNotifyRepair && "수리",
+    eq.chatNotifyVent && "Vent",
+    eq.chatNotifyCleaning && "클리닝",
+    eq.chatNotifyProgress && "진행",
+  ].filter(Boolean);
+  return kinds.length > 0 ? kinds.join("·") : "종류 없음";
+}
+
+/** 알림은 켜져 있는데 장비별 웹훅 주소가 없어 서버 기본 주소(.env)로 나가는 장비인가. */
+function usesDefaultWebhook(eq: Equipment): boolean {
+  return !!eq.chatNotify && eq.hasChatWebhookUrl === false;
+}
+
+type ChatTestState = { status: "idle" | "sending" | "ok" | "fail"; message: string };
+const CHAT_TEST_IDLE: ChatTestState = { status: "idle", message: "" };
+
 interface EquipmentSettingsPageProps {
   isAdmin?: boolean;
 }
@@ -22,6 +41,13 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
   const [formVentInterval, setFormVentInterval] = useState(30);
   const [formCleaningInterval, setFormCleaningInterval] = useState(14);
   const [formChatNotify, setFormChatNotify] = useState(false);
+  const [formChatWebhookUrl, setFormChatWebhookUrl] = useState("");
+  const [formNotifyRepair, setFormNotifyRepair] = useState(true);
+  const [formNotifyVent, setFormNotifyVent] = useState(false);
+  const [formNotifyCleaning, setFormNotifyCleaning] = useState(false);
+  const [formNotifyProgress, setFormNotifyProgress] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [chatTest, setChatTest] = useState<ChatTestState>(CHAT_TEST_IDLE);
 
   const [ventOptions, setVentOptions] = useState<{ id: number; label: string }[]>([]);
   const [cleaningOptions, setCleaningOptions] = useState<{ id: number; label: string }[]>([]);
@@ -127,6 +153,17 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
     } catch {}
   }
 
+  // 구글챗 설정 입력값을 새 장비 기본값으로 되돌린다: 수리 등록만 켜짐, 주소 빈 값.
+  function resetChatForm() {
+    setFormChatWebhookUrl("");
+    setFormNotifyRepair(true);
+    setFormNotifyVent(false);
+    setFormNotifyCleaning(false);
+    setFormNotifyProgress(false);
+    setFormError("");
+    setChatTest(CHAT_TEST_IDLE);
+  }
+
   function startAdd() {
     setIsAdding(true);
     setEditingId(null);
@@ -137,6 +174,7 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
     setFormVentInterval(30);
     setFormCleaningInterval(14);
     setFormChatNotify(false);
+    resetChatForm();
   }
 
   function startEdit(eq: Equipment) {
@@ -149,6 +187,13 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
     setFormVentInterval(eq.ventIntervalDays ?? 30);
     setFormCleaningInterval(eq.cleaningIntervalDays ?? 14);
     setFormChatNotify(eq.chatNotify ?? false);
+    setFormChatWebhookUrl(eq.chatWebhookUrl ?? "");
+    setFormNotifyRepair(eq.chatNotifyRepair ?? true);
+    setFormNotifyVent(eq.chatNotifyVent ?? false);
+    setFormNotifyCleaning(eq.chatNotifyCleaning ?? false);
+    setFormNotifyProgress(eq.chatNotifyProgress ?? false);
+    setFormError("");
+    setChatTest(CHAT_TEST_IDLE);
   }
 
   function cancelEdit() {
@@ -161,6 +206,7 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
     setFormVentInterval(30);
     setFormCleaningInterval(14);
     setFormChatNotify(false);
+    resetChatForm();
   }
 
   async function saveEdit() {
@@ -173,27 +219,64 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
       ventIntervalDays: formVentInterval,
       cleaningIntervalDays: formCleaningInterval,
       chatNotify: formChatNotify,
+      // 알림을 꺼도 주소·종류 설정은 그대로 저장해 다시 켰을 때 되살아나게 한다.
+      chatWebhookUrl: formChatWebhookUrl.trim(),
+      chatNotifyRepair: formNotifyRepair,
+      chatNotifyVent: formNotifyVent,
+      chatNotifyCleaning: formNotifyCleaning,
+      chatNotifyProgress: formNotifyProgress,
     };
+    setFormError("");
     try {
+      let res: Response | null = null;
       if (isAdding) {
-        const res = await fetch("/api/equipment", {
+        res = await fetch("/api/equipment", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         });
-        if (!res.ok) return;
       } else if (editingId !== null) {
-        const res = await fetch("/api/equipment", {
+        res = await fetch("/api/equipment", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ id: editingId, ...body }),
         });
-        if (!res.ok) return;
+      }
+      if (res && !res.ok) {
+        // 웹훅 주소 형식 오류(400) 등 서버가 준 사유를 폼 안에 그대로 보여 준다.
+        const data = await res.json().catch(() => null);
+        setFormError(typeof data?.error === "string" ? data.error : "저장에 실패했습니다.");
+        return;
       }
       cancelEdit();
       await fetchEquipments();
     } catch {
-      /* noop */
+      setFormError("저장에 실패했습니다. 네트워크 상태를 확인해 주세요.");
+    }
+  }
+
+  // 지금 입력란에 있는 주소로 테스트 메시지를 보낸다(저장 전에도 확인할 수 있게).
+  async function sendChatTest() {
+    const webhookUrl = formChatWebhookUrl.trim();
+    if (!webhookUrl || chatTest.status === "sending") return;
+    setChatTest({ status: "sending", message: "보내는 중…" });
+    try {
+      const res = await fetch("/api/equipment/chat-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ webhookUrl, equipmentName: formName.trim() }),
+      });
+      if (res.ok) {
+        setChatTest({ status: "ok", message: "발송 성공 — 구글챗을 확인하세요." });
+      } else {
+        const data = await res.json().catch(() => null);
+        setChatTest({
+          status: "fail",
+          message: typeof data?.error === "string" ? data.error : "테스트 발송 실패",
+        });
+      }
+    } catch {
+      setChatTest({ status: "fail", message: "테스트 발송 실패 (네트워크 오류)" });
     }
   }
 
@@ -211,7 +294,9 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
     }
   }
 
-  const FormRow = ({ compact = false }: { compact?: boolean }) => (
+  // 컴포넌트가 아니라 렌더 함수로 둔다. 이 안에서 컴포넌트를 새로 정의하면 렌더마다
+  // 다른 컴포넌트로 취급돼 폼이 통째로 다시 마운트되고, 입력 중 포커스가 풀린다.
+  const renderFormRow = (compact = false) => (
     <div className={`space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4 ${compact ? "" : "mb-4"}`}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
@@ -260,7 +345,7 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
         </label>
         <label
           className="flex items-center gap-2 text-[13px] text-gray-700 cursor-pointer"
-          title="새 이력이 등록되면 구글챗 스페이스로 알림을 보냅니다"
+          title="켜면 아래 설정에 따라 구글챗 스페이스로 알림을 보냅니다"
         >
           <input
             type="checkbox"
@@ -272,6 +357,95 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
           구글챗 알림
         </label>
       </div>
+
+      {formChatNotify && (
+        <div className="space-y-3 rounded-lg border border-indigo-100 bg-white p-3">
+          <div>
+            <label className="mb-1 block text-[11px] font-semibold text-gray-500">구글챗 웹훅 주소</label>
+            <input
+              type="text"
+              value={formChatWebhookUrl}
+              onChange={(e) => {
+                setFormChatWebhookUrl(e.target.value);
+                setChatTest(CHAT_TEST_IDLE);
+              }}
+              placeholder="https://chat.googleapis.com/v1/spaces/..."
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-blue-400"
+            />
+            <p className="mt-1 text-[11px] text-gray-400">
+              구글챗 스페이스 → 앱 및 통합 → 웹훅에서 복사한 주소. 비워 두면 서버 기본 주소(.env)를 사용합니다.
+            </p>
+          </div>
+
+          <div>
+            <p className="mb-1 text-[11px] font-semibold text-gray-500">알림 종류</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              <label className="flex items-center gap-2 text-[13px] text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formNotifyRepair}
+                  onChange={(e) => setFormNotifyRepair(e.target.checked)}
+                  className="rounded"
+                />
+                수리 등록
+              </label>
+              <label className="flex items-center gap-2 text-[13px] text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formNotifyVent}
+                  onChange={(e) => setFormNotifyVent(e.target.checked)}
+                  className="rounded"
+                />
+                Vent 등록
+              </label>
+              <label className="flex items-center gap-2 text-[13px] text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formNotifyCleaning}
+                  onChange={(e) => setFormNotifyCleaning(e.target.checked)}
+                  className="rounded"
+                />
+                클리닝 등록
+              </label>
+              <label className="flex items-center gap-2 text-[13px] text-gray-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formNotifyProgress}
+                  onChange={(e) => setFormNotifyProgress(e.target.checked)}
+                  className="rounded"
+                />
+                수리 진행 (경과 추가·상태 변경)
+              </label>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={sendChatTest}
+              disabled={!formChatWebhookUrl.trim() || chatTest.status === "sending"}
+              className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-[12px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            >
+              <MessageSquare size={13} /> 테스트 메시지 보내기
+            </button>
+            {chatTest.message && (
+              <span
+                className={`text-[11px] ${
+                  chatTest.status === "ok"
+                    ? "text-green-600"
+                    : chatTest.status === "fail"
+                    ? "text-red-500"
+                    : "text-gray-400"
+                }`}
+              >
+                {chatTest.message}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -301,6 +475,8 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
           />
         </div>
       </div>
+
+      {formError && <p className="text-[12px] text-red-500">{formError}</p>}
 
       <div className="flex justify-end gap-2 pt-1">
         <button
@@ -336,7 +512,7 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
       </div>
 
       {/* 장비 추가 폼 */}
-      {isAdding && <FormRow />}
+      {isAdding && renderFormRow()}
 
       {/* 로딩 */}
       {loading && (
@@ -395,9 +571,22 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
                         {eq.cleaningIntervalDays === 0 ? "없음" : `${eq.cleaningIntervalDays ?? 14}일`}
                       </td>
                       <td className="px-4 py-3 text-center">
-                        {eq.chatNotify
-                          ? <span className="inline-block rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-medium px-2 py-0.5">켜짐</span>
-                          : <span className="text-gray-300">—</span>}
+                        {eq.chatNotify ? (
+                          <div
+                            className="inline-flex flex-col items-center gap-0.5 whitespace-nowrap"
+                            title={`알림 종류: ${chatKindsLabel(eq)}${usesDefaultWebhook(eq) ? " / 주소 없음(기본 주소 사용)" : ""}`}
+                          >
+                            <span className="inline-flex items-center gap-1">
+                              <span className="inline-block rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-medium px-2 py-0.5">켜짐</span>
+                              <span className="text-[10px] text-gray-500">{chatKindsLabel(eq)}</span>
+                            </span>
+                            {usesDefaultWebhook(eq) && (
+                              <span className="text-[10px] text-amber-600">주소 없음(기본 주소 사용)</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-gray-300">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex items-center justify-end gap-1">
@@ -413,7 +602,7 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
                     {editingId === eq.id && (
                       <tr key={`edit-${eq.id}`}>
                         <td colSpan={8} className="px-4 py-3 bg-blue-50/50">
-                          <FormRow compact />
+                          {renderFormRow(true)}
                         </td>
                       </tr>
                     )}
@@ -458,13 +647,18 @@ export default function EquipmentSettingsPage({ isAdmin = false }: EquipmentSett
                       </span>
                     )}
                     {eq.chatNotify && (
-                      <span className="flex items-center gap-1 rounded-full bg-indigo-100 text-indigo-700 px-2 py-0.5 font-medium">
-                        <MessageSquare size={10} /> 구글챗 알림
+                      <span className="flex items-center gap-1 whitespace-nowrap rounded-full bg-indigo-100 text-indigo-700 px-2 py-0.5 font-medium">
+                        <MessageSquare size={10} /> 구글챗 · {chatKindsLabel(eq)}
+                      </span>
+                    )}
+                    {usesDefaultWebhook(eq) && (
+                      <span className="whitespace-nowrap rounded-full bg-amber-100 text-amber-700 px-2 py-0.5 font-medium">
+                        주소 없음(기본 주소 사용)
                       </span>
                     )}
                   </div>
                 </div>
-                {editingId === eq.id && <div className="mt-2"><FormRow compact /></div>}
+                {editingId === eq.id && <div className="mt-2">{renderFormRow(true)}</div>}
               </div>
             ))}
           </div>

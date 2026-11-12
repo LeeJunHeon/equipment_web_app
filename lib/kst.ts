@@ -55,6 +55,15 @@ export function formatKstDate(d: Date): string {
   return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
 }
 
+/**
+ * 절대시각 Date 를 KST "YYYY-MM-DD HH:mm" 으로 표시한다 (컨테이너 TZ 무관).
+ * 위 벽시계 규칙을 따르지 않고 new Date() 그대로 저장된 값 전용이다.
+ * (예: equipment_log_entries.occurred_at — 화면도 브라우저 현지 시각으로 바꿔 보여준다)
+ */
+export function formatInstantAsKstDateTime(d: Date): string {
+  return formatKstDateTime(new Date(d.getTime() + 9 * 60 * 60 * 1000));
+}
+
 /** 이번 달 1일 00:00 (KST 벽시계) Date */
 export function monthStartKst(): Date {
   const k = nowKst();

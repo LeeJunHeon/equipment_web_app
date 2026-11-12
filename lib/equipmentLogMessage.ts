@@ -3,7 +3,7 @@
 // DB·env 에 접근하지 않는 순수 함수만 두어 발송 없이도 출력 형식을 확인할 수 있게 한다.
 // 항목 라벨은 이력 등록 모달(LogRegisterModal)의 표기에 맞춘다.
 
-import { formatKstDate, formatKstDateTime } from "@/lib/kst";
+import { formatInstantAsKstDateTime, formatKstDate, formatKstDateTime } from "@/lib/kst";
 import { REPAIR_STATUS, repairStatusLabel } from "@/lib/repairStatus";
 
 /** 메시지 생성에 필요한 이력 필드 (Prisma EquipmentLog + 장비명) */
@@ -113,6 +113,74 @@ export function buildEquipmentLogMessage(log: EquipmentLogMessageInput): string 
     `발생 ${formatKstDateTime(log.occurredAt)} · 담당 ${log.operator}`,
   ];
   for (const [label, value] of buildDetails(log)) {
+    if (value) lines.push(`• ${label}: ${value}`);
+  }
+  return lines.join("\n");
+}
+
+/** 수리 경과 기록 알림에 필요한 필드 */
+export interface RepairEntryMessageInput {
+  equipmentName: string;
+  /** 수리 건의 현재 상태 */
+  status: string;
+  /** 고장 증상 (수리 건) */
+  symptom: string | null;
+  /**
+   * 경과 기록 시각. 이력의 occurredAt 과 달리 KST 벽시계 규칙이 아니라 절대시각이다
+   * (entries 라우트가 new Date(...) 로 저장하고, 화면도 브라우저 현지 시각으로 표시한다).
+   */
+  entryOccurredAt: Date;
+  memo: string | null;
+}
+
+/**
+ * 수리 경과 기록 1건을 구글챗 텍스트 메시지로 만든다.
+ * @returns 구글챗 텍스트 문법(*굵게*)의 여러 줄 문자열
+ */
+export function buildRepairEntryMessage(entry: RepairEntryMessageInput): string {
+  const lines = [
+    `📝 *${entry.equipmentName}* 수리 경과 추가 · ${repairStatusLabel(entry.status)}`,
+    `기록 ${formatInstantAsKstDateTime(entry.entryOccurredAt)}`,
+  ];
+  const details: [string, string | null][] = [
+    ["고장 증상", clip(entry.symptom)],
+    ["내용", clip(entry.memo)],
+  ];
+  for (const [label, value] of details) {
+    if (value) lines.push(`• ${label}: ${value}`);
+  }
+  return lines.join("\n");
+}
+
+/** 수리 상태 변경 알림에 필요한 필드. 일시는 KST 벽시계 규칙의 Date (lib/kst.ts 참고) */
+export interface RepairStatusMessageInput {
+  equipmentName: string;
+  prevStatus: string;
+  /** 바뀐 뒤의 상태 */
+  status: string;
+  occurredAt: Date;
+  completedAt: Date | null;
+  operator: string;
+  symptom: string | null;
+}
+
+/**
+ * 수리 상태 변경 1건을 구글챗 텍스트 메시지로 만든다.
+ * @returns 구글챗 텍스트 문법(*굵게*)의 여러 줄 문자열
+ */
+export function buildRepairStatusMessage(log: RepairStatusMessageInput): string {
+  const lines = [
+    `🔄 *${log.equipmentName}* 수리 상태 변경 · ${repairStatusLabel(log.prevStatus)} → ${repairStatusLabel(log.status)}`,
+    `발생 ${formatKstDateTime(log.occurredAt)} · 담당 ${log.operator}`,
+  ];
+  const details: [string, string | null][] = [
+    ["고장 증상", clip(log.symptom)],
+    [
+      "완료 일시",
+      log.status === REPAIR_STATUS.DONE && log.completedAt ? formatKstDateTime(log.completedAt) : null,
+    ],
+  ];
+  for (const [label, value] of details) {
     if (value) lines.push(`• ${label}: ${value}`);
   }
   return lines.join("\n");

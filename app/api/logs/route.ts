@@ -5,7 +5,7 @@ import { isAdmin } from "@/lib/auth-utils";
 import { nowKst, parseKst } from "@/lib/kst";
 import { isRepairStatus, REPAIR_STATUS } from "@/lib/repairStatus";
 import { findOpenDowntime } from "@/lib/downtime";
-import { notifyNewEquipmentLog } from "@/lib/equipmentLogNotify";
+import { notifyNewEquipmentLog, notifyRepairStatusChange } from "@/lib/equipmentLogNotify";
 
 export async function GET(request: NextRequest) {
   try {
@@ -158,6 +158,8 @@ export async function PATCH(request: NextRequest) {
     const data: Record<string, unknown> = {};
     // 정지 구간 변경은 아래 로그 update 와 한 트랜잭션으로 함께 커밋한다.
     const pendingOps: Prisma.PrismaPromise<unknown>[] = [];
+    // 상태 변경 요청일 때만 채운다. 구글챗 "수리 상태 변경" 알림에서 이전 상태로 쓴다.
+    let prevStatus: string | null = null;
 
     if (updateData.status !== undefined) {
       if (!isRepairStatus(updateData.status)) {
@@ -168,12 +170,14 @@ export async function PATCH(request: NextRequest) {
         where: { id },
         select: {
           eventType: true,
+          status: true,
           downtimes: { select: { id: true, startedAt: true, endedAt: true } },
         },
       });
       if (!current) {
         return NextResponse.json({ error: "이력을 찾을 수 없습니다." }, { status: 404 });
       }
+      prevStatus = current.status;
       // vent/cleaning 은 시작~종료 구간이 없는 순간 이벤트라 항상 "완료"만 허용한다.
       if (current.eventType !== "repair" && updateData.status !== REPAIR_STATUS.DONE) {
         return NextResponse.json(
@@ -260,6 +264,13 @@ export async function PATCH(request: NextRequest) {
 
     const results = await prisma.$transaction([...pendingOps, logUpdate]);
     const log = results[results.length - 1] as Awaited<typeof logUpdate>;
+
+    // 상태가 실제로 바뀐 경우에만 알린다. 응답을 보낸 뒤 실행해 발송 지연·실패가
+    // 상태 변경 결과에 영향을 주지 않게 한다. (수리 여부·알림 설정은 함수 안에서 판정)
+    if (prevStatus !== null && prevStatus !== log.status) {
+      const before = prevStatus;
+      after(() => notifyRepairStatusChange(log.id, before));
+    }
 
     return NextResponse.json({ ...log, equipmentName: log.equipment.name, equipment: undefined });
   } catch (error) {
