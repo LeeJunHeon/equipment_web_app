@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { notifyRepairEntry } from "@/lib/equipmentLogNotify";
+import { getSessionOperator } from "@/lib/auth-utils";
 
 // GET: 특정 수리 이력의 모든 일일 기록 조회
 export async function GET(
@@ -44,6 +45,13 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // proxy.ts 검사에만 의존하지 않고 핸들러 안에서 세션·등록/활성 사용자를 다시 확인한다.
+    // (이 테이블에는 작성자 컬럼이 없어 신원은 확인만 하고 저장하지 않는다)
+    const who = await getSessionOperator();
+    if (!who.ok) {
+      return NextResponse.json({ error: who.error }, { status: who.status });
+    }
+
     const { id } = await params;
     const logId = Number(id);
     const body = await request.json();

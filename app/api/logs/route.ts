@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/app/generated/prisma";
-import { isAdmin } from "@/lib/auth-utils";
+import { getSessionOperator, isAdmin } from "@/lib/auth-utils";
 import { nowKst, parseKst } from "@/lib/kst";
 import { isRepairStatus, REPAIR_STATUS } from "@/lib/repairStatus";
 import { findOpenDowntime } from "@/lib/downtime";
 import { notifyNewEquipmentLog, notifyRepairStatusChange } from "@/lib/equipmentLogNotify";
+
+// equipment_logs.operator 컬럼 길이(VarChar(50))
+const OPERATOR_MAX_LENGTH = 50;
 
 export async function GET(request: NextRequest) {
   try {
@@ -50,18 +53,26 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    // proxy.ts 검사에만 의존하지 않고 핸들러 안에서 세션·등록/활성 사용자를 다시 확인한다.
+    const who = await getSessionOperator();
+    if (!who.ok) {
+      return NextResponse.json({ error: who.error }, { status: who.status });
+    }
+    // 작업자는 세션에서 정한다. 본문 operator 는 읽지 않는다(위조 방지).
+    const operator = who.operator.displayName.slice(0, OPERATOR_MAX_LENGTH);
+
     const body = await request.json();
     const {
-      equipmentId, eventType, occurredAt, operator, description,
+      equipmentId, eventType, occurredAt, description,
       status, completedAt,
       symptom, replacedParts, isExternal, vendorName,
       ventReason,
       cleaningType, nextScheduledAt,
     } = body;
 
-    if (!equipmentId || !eventType || !occurredAt || !operator) {
+    if (!equipmentId || !eventType || !occurredAt) {
       return NextResponse.json(
-        { error: "equipmentId, eventType, occurredAt, operator는 필수입니다." },
+        { error: "equipmentId, eventType, occurredAt는 필수입니다." },
         { status: 400 },
       );
     }
