@@ -16,9 +16,9 @@ interface LogDetailModalProps {
 }
 
 const eventBadge: Record<EventType, { label: string; cls: string }> = {
-  repair: { label: "수리", cls: "bg-[#fee2e2] text-[#dc2626]" },
-  vent: { label: "Vent", cls: "bg-[#dbeafe] text-[#1d4ed8]" },
-  cleaning: { label: "클리닝", cls: "bg-[#d1fae5] text-[#047857]" },
+  repair: { label: "수리", cls: "bg-[var(--ui-red-100)] text-[var(--ui-text-red-600)]" },
+  vent: { label: "Vent", cls: "bg-[var(--ui-blue-100)] text-[var(--ui-text-blue-700)]" },
+  cleaning: { label: "클리닝", cls: "bg-[var(--ui-emerald-100)] text-[var(--ui-text-emerald-700)]" },
 };
 
 function formatDate(dateStr: string | null | undefined) {

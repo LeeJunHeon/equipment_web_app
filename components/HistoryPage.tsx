@@ -14,9 +14,9 @@ interface HistoryPageProps {
 }
 
 const CONFIG = {
-  repair:   { label: "수리 이력",   icon: Wrench,   color: "text-red-500",   bg: "bg-red-50",   badgeCls: "bg-[#fee2e2] text-[#dc2626]" },
-  vent:     { label: "Vent 이력",   icon: Wind,     color: "text-blue-500",  bg: "bg-blue-50",  badgeCls: "bg-[#dbeafe] text-[#1d4ed8]" },
-  cleaning: { label: "클리닝 이력", icon: Sparkles, color: "text-green-500", bg: "bg-green-50", badgeCls: "bg-[#d1fae5] text-[#047857]" },
+  repair:   { label: "수리 이력",   icon: Wrench,   color: "text-red-500",   bg: "bg-red-50",   badgeCls: "bg-[var(--ui-red-100)] text-[var(--ui-text-red-600)]" },
+  vent:     { label: "Vent 이력",   icon: Wind,     color: "text-blue-500",  bg: "bg-blue-50",  badgeCls: "bg-[var(--ui-blue-100)] text-[var(--ui-text-blue-700)]" },
+  cleaning: { label: "클리닝 이력", icon: Sparkles, color: "text-green-500", bg: "bg-green-50", badgeCls: "bg-[var(--ui-emerald-100)] text-[var(--ui-text-emerald-700)]" },
 };
 
 function formatDate(dateStr: string) {

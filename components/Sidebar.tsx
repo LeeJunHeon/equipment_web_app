@@ -5,6 +5,7 @@ import { Home, Wrench, X, LogOut, Settings, ChevronDown, ChevronRight, FileText,
 import { useSession, signOut } from "next-auth/react";
 import type { Equipment } from "@/lib/types";
 import { STATIC_MENUS, type PageKey } from "@/lib/menus";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface SidebarProps {
   currentPage: PageKey;
@@ -98,8 +99,8 @@ export default function Sidebar({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               {/* 포털 lib/portal-apps.ts 와 같은 값(아이콘·iconBgColor·iconColor, 32px 상자·아이콘 16px·strokeWidth 1.8) — 바꿀 때 같이 바꿀 것 */}
-              <div className="w-8 h-8 bg-[#f0fdf4] rounded-lg flex items-center justify-center">
-                <Wrench size={16} color="#16a34a" strokeWidth={1.8} />
+              <div className="w-8 h-8 bg-[var(--ui-green-50)] rounded-lg flex items-center justify-center">
+                <Wrench size={16} style={{ color: "var(--ui-text-green-600)" }} strokeWidth={1.8} />
               </div>
               <div>
                 <h1 className="text-sm font-bold text-gray-900">장비 관리</h1>
@@ -252,6 +253,9 @@ export default function Sidebar({
             >
               <LogOut size={16} />
             </button>
+          </div>
+          <div className="px-3 pt-1">
+            <ThemeToggle className="w-full" />
           </div>
         </div>
       </aside>
