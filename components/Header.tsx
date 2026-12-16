@@ -55,7 +55,7 @@ export default function Header({
       </div>
 
       <div className="relative flex items-center gap-2">
-        <ThemeToggle compact />
+        <ThemeToggle />
         <button
           onClick={() => setShowNotif(!showNotif)}
           className="p-2 rounded-lg hover:bg-gray-100 transition-colors relative"
