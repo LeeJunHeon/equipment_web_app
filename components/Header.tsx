@@ -2,6 +2,7 @@
 
 import { Menu, Bell } from "lucide-react";
 import { useState } from "react";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface HeaderProps {
   currentPage: "dashboard" | "equipment" | "equipment-settings" | "history-repair" | "history-vent" | "history-cleaning";
@@ -53,7 +54,8 @@ export default function Header({
         <span className="text-sm font-semibold text-gray-700">{pageTitle}</span>
       </div>
 
-      <div className="relative">
+      <div className="relative flex items-center gap-2">
+        <ThemeToggle compact />
         <button
           onClick={() => setShowNotif(!showNotif)}
           className="p-2 rounded-lg hover:bg-gray-100 transition-colors relative"

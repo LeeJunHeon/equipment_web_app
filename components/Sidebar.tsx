@@ -5,7 +5,6 @@ import { Home, Wrench, X, LogOut, Settings, ChevronDown, ChevronRight, FileText,
 import { useSession, signOut } from "next-auth/react";
 import type { Equipment } from "@/lib/types";
 import { STATIC_MENUS, type PageKey } from "@/lib/menus";
-import ThemeToggle from "@/components/ThemeToggle";
 
 interface SidebarProps {
   currentPage: PageKey;
@@ -253,9 +252,6 @@ export default function Sidebar({
             >
               <LogOut size={16} />
             </button>
-          </div>
-          <div className="px-3 pt-1">
-            <ThemeToggle className="w-full" />
           </div>
         </div>
       </aside>
